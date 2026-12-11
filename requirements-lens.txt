@@ -1,0 +1,8 @@
+# LENS environment (Python 3.11): evaluate_lens.py. easse is added without its dependencies (see README).
+lens-metric==0.2.0
+torch==2.6.0
+transformers==4.57.6
+pytorch-lightning==2.0.9
+numpy==1.26.4
+pandas==1.5.3
+sentencepiece==0.2.3

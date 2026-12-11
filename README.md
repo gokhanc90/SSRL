@@ -1,135 +1,126 @@
-# A Comprehensive Study of Sentence Simplification with Critic-Free Reinforcement Learning
+# Critic-Free RL for Sentence Simplification
 
-Reproduction code for a multi-objective, **critic-free** reinforcement-learning approach to
-sentence simplification. The framework fine-tunes small Llama models with a combined reward
-(SARI + MeaningBERT with an output-length brevity term) and studies the problem along **three
-design axes**:
+Code, system outputs and per-sentence scores of the paper *A Controlled and Risk-Sensitive Comparison of Critic-Free
+Reinforcement Learning with Supervised Fine-Tuning and Prompting for Sentence Simplification*.
 
-| Axis | Values |
-|------|--------|
-| Model size | Llama-3.2 **1B** / **3B** (Instruct) |
-| RL trainer (critic-free) | **GRPO** / **RLOO** |
-| Reward | **SARI** / **MeaningBERT (MB)** / **SARI+MB** (combined = full system) |
+Llama-3.2-1B/3B-Instruct models are trained with GRPO and RLOO on the ASSET validation set (LoRA on 4-bit NF4 models,
+`trl` 0.25.1). The reward combines SARI with a composite MeaningBERT v2 term. The trained models are compared with
+supervised fine-tuning (SFT), prompted LLMs and classic systems on ASSET and TurkCorpus, and on the Med-EASi test split.
 
-Efficiency: 4-bit NF4 quantization + LoRA, so the full 2×2×3 grid runs on a single consumer GPU.
-Both trainers share the same learning rate, batch size, and number of sampled generations, and gains
-are validated with a risk-sensitive **TRisk** analysis (whose risk-neutral level equals a
-paired-samples *t*-test). The KL coefficient is left at the `trl` defaults (see Installation).
-
-## Repository structure
+## Contents
 
 ```
-.
-├── train_asset.py              # RL training: {GRPO|RLOO} x {1B|3B} x {reward combo}, LoRA + 4-bit
-├── run_grid.sh                 # runs the full 2x2x3 grid sequentially (env-overridable)
-├── generate_outputs.py         # inference: trained adapters -> System_Output/<run>.txt (+ quick metrics)
-├── Eval.py                     # SARI/BLEU/iBLEU/FKBLEU/BERTScore/MeaningBERT tables + per-sentence CSVs
-├── TRiskEvaluation.py          # TRisk statistic (risk-sensitive), alpha=0 == paired t-test
-├── TRiskEvaluationAnalysis.py  # TRisk tables (alpha 0..5) for the combined-reward models vs baselines
-├── TRiskPlotGenerator.py       # TRisk 2x2 curve plots per dataset
-├── EditOperationAnalysis.py    # edit types, length-window shares, source controls, MeaningBERT ceiling
-├── requirements.txt
-└── System_Output/              # outputs of all 12 configurations (2 sizes x 2 trainers x 3 rewards)
-    ├── llama{1b,3b}_{grpo,rloo}_sari-mb.txt   # full system (combined SARI+MB reward)
-    ├── llama{1b,3b}_{grpo,rloo}_sari.txt      # SARI-only ablation
-    └── llama{1b,3b}_{grpo,rloo}_mb.txt        # MB-only ablation
+ssrl/
+  data.py              ASSET and TurkCorpus (files of easse), Med-EASi
+  prompts.py           prompts, few-shot examples, output cleaning
+  rewards.py           SARI reward and composite MeaningBERT v2 reward (Algorithms 1 and 2)
+  metrics.py           NLI, CoLA, edit operations, sentence-level SARI statistics
+  stats.py             TRisk, paired bootstrap, Welch's t-test
+train_rl.py            GRPO and RLOO training
+train_sft.py           SFT training and the dev-set learning-rate choice
+generate.py            greedy outputs of a trained adapter or a prompted model
+evaluate_outputs.py    per-sentence MeaningBERT v2, NLI and CoLA scores
+evaluate_lens.py       per-sentence LENS and LENS-SALSA scores (separate environment)
+analyze.py             tables, tests and the TRisk figure
+run_experiments.sh     every run of the paper, in order
+outputs/               outputs on the ASSET/TurkCorpus test sources; aggregate Med-EASi scores
+scores/                per-sentence scores of every system
+data/asset_test_metric_overlap.json   test sources that occur in the training data of MeaningBERT and LENS
 ```
 
-> **Note on `System_Output/`.** The outputs of all twelve configurations are shipped, one line per test
-> sentence, aligned with the 359 source sentences that ASSET and TurkCorpus share. They can be rescored
-> with other metrics without training the models again.
+## Outputs and scores
 
-## Installation
+Each output file has one line per test source, in the order of the 359 sources that ASSET and TurkCorpus share
+(easse `asset_test` and `turkcorpus_test`). All outputs use greedy decoding, and `_s<seed>` is the training seed.
+
+| Files | System |
+|---|---|
+| `outputs/rl/llama{1b,3b}_grpo_sari-mb_s{42,1,2}.txt` | GRPO, SARI+MB reward, β = 0 (the `trl` default) |
+| `outputs/rl/llama{1b,3b}_rloo_sari-mb_s{42,1,2}.txt` | RLOO, SARI+MB reward, β = 0.05 (the `trl` default) |
+| `outputs/rl/llama{1b,3b}_rloo_sari-mb_b0_s{42,1,2}.txt` | RLOO, SARI+MB reward, β = 0 |
+| `outputs/rl/llama{1b,3b}_{grpo,rloo}_{sari,mb}_s42.txt` | single-reward runs (SARI only, MB only), default β |
+| `outputs/sft/llama{1b,3b}_sft_s{42,1,2}.txt` | SFT |
+| `outputs/prompted/llama{1b,3b}_start.txt` | Llama start models with the prompt of the trained models |
+| `outputs/prompted/{llama3b,gemma3_4b,qwen3_4b,phi4mini}_5shot.txt`, `phi4mini_0shot.txt` | prompted LLMs with the ASSET instruction (demonstrations in `few_shot_examples.json`) |
+
+`scores/<system>.csv` has the columns `mb_asset` and `mb_turk` (MeaningBERT v2, best score over the ASSET and the
+TurkCorpus references), `nli` (entailment probability from the source to the output) and `cola` (probability of an
+acceptable sentence). `scores/<system>.lens.csv` has `lens` (against the ASSET references) and `salsa` (LENS-SALSA).
+The scores cover every output file and the four classic systems shipped with easse (Hybrid, Dress, Dress-Ls, ACCESS),
+whose tokenized outputs are detokenized before NLI, CoLA and LENS.
+
+Med-EASi does not state a license, so its outputs are not redistributed. `outputs/med_easi_scores.csv` gives the
+scores of every configuration on its 300 test sources (means and standard deviations over the seeds).
+
+## Reproducing the tables
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
+python analyze.py          # outputs/ + scores/ -> tables/ (CPU, about two minutes)
+```
+
+| File | Content |
+|---|---|
+| `tables/scores.csv` | every metric per configuration, mean and standard deviation over the seeds (Tables 1-4) |
+| `tables/runs.csv` | every metric per output file |
+| `tables/bootstrap_sari.csv` | paired bootstrap of the SARI differences (10,000 resamples) |
+| `tables/welch.csv` | Welch's t-tests over the seeds |
+| `tables/paired_t.csv` | paired t-tests of the seed-42 runs with different rewards (Section 5.3) |
+| `tables/truncation.csv` | deletion-only outputs against a length-matched truncation (Section 5.4) |
+| `tables/subsets.csv` | MeaningBERT and LENS on the sources outside their training data (Section 4.4) |
+| `tables/trisk.csv`, `tables/trisk_curves.pdf` | TRisk of the 3B GRPO model (Table 6 and the TRisk figure) |
+
+## Environments
+
+Main environment (Python 3.12 and a CUDA GPU for training and scoring):
+
+```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-**TRL version and KL coefficient.** The reported runs used `trl==0.25.1` (pinned in
-`requirements.txt`). `train_asset.py` does not set the KL coefficient `beta`, so the `trl` defaults
-apply: `0.0` for GRPO (no KL term, no reference model) and `0.05` for RLOO (KL penalty subtracted
-from the reward).
-
-**EASSE** (SARI/FKGL metrics + the ASSET & TurkCorpus test sets and classical baseline outputs) is
-installed from source:
+LENS environment (Python 3.11), used only by `evaluate_lens.py`:
 
 ```bash
-git clone https://github.com/feralvam/easse.git
-pip install -e easse
-python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+python3.11 -m venv .venv-lens
+.venv-lens/bin/pip install -r requirements-lens.txt
+.venv-lens/bin/pip install --no-deps -e "git+https://github.com/feralvam/easse.git@6a4352ec299ed03fda8ee45445ca43d9c7673e89#egg=easse"
 ```
 
-**Base models.** `train_asset.py` (`MODELS`) and `generate_outputs.py` (`BASE_MODELS`) point to the
-gated Hugging Face repos `meta-llama/Llama-3.2-1B-Instruct` and `meta-llama/Llama-3.2-3B-Instruct`
-(run `huggingface-cli login`, or edit the dicts to local paths).
+The NLI and CoLA scores of the paper were computed with `transformers` 5.17 and `torch` 2.6; `evaluate_outputs.py`
+also runs in the main environment.
 
-## Reproduction
+## Running the experiments
 
-### 1. Train the grid (2 models × 2 trainers × 3 rewards)
+`run_experiments.sh` lists every run in order: RL, SFT, generation, scoring, analysis and the Med-EASi test. Example:
 
 ```bash
-bash run_grid.sh
+python train_rl.py --model meta-llama/Llama-3.2-3B-Instruct --trainer grpo --reward sari-mb --seed 42 \
+    --out runs/llama3b_grpo_sari-mb_s42
+python generate.py --model meta-llama/Llama-3.2-3B-Instruct --adapter runs/llama3b_grpo_sari-mb_s42-Final \
+    --out outputs/rl/llama3b_grpo_sari-mb_s42.txt
 ```
 
-Each run writes a LoRA adapter to `runs/<model>_<trainer>_<reward>-Final/`. Override any axis:
+- RL: LoRA (r 16, alpha 32, dropout 0.05) on the 4-bit NF4 model, learning rate 1e-5, 3 epochs, batch size 4, 4
+  completions per prompt of up to 64 tokens, sampled with temperature 0.9 and top-p 0.95. Without `--beta`, `trl` uses
+  β = 0 for GRPO and β = 0.05 for RLOO.
+- SFT: the same LoRA setup, prompt and training sources, one example per source-reference pair, learning rate 3e-4
+  (chosen on 200 held-out sources), 3 epochs, batch size 16.
+- Generation: greedy decoding with up to 64 new tokens (256 on Med-EASi). The Llama chat template writes the current
+  date into the prompt; generation fixes it to 29 Jul 2026, whereas the training prompts contain the date of the run.
+- MeaningBERT v2: `davebulaval/MeaningBERT`, subfolder `large`, revision 6c4bde0f (reward and evaluation). NLI:
+  `MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`. CoLA: `textattack/roberta-base-CoLA`.
+
+## Med-EASi
+
+Download `test.csv` of [cbasu/Med-EASi](https://huggingface.co/datasets/cbasu/Med-EASi) to `data/medeasi/test.csv` and
+run
 
 ```bash
-MODELS="llama-1b" TRAINERS="grpo" bash run_grid.sh   # subset
-DRY_RUN=1 bash run_grid.sh                            # list runs only
+python -m ssrl.data data/medeasi/test.csv      # writes data/medeasi/medeasi.test.src and medeasi.test.ref
 ```
 
-A single run directly:
+Step 5 of `run_experiments.sh` then generates, scores and analyzes the Med-EASi outputs.
 
-```bash
-python train_asset.py -m llama-3b -t grpo \
-    -r sari_reward_func,meaningBert_reward_func \
-    -o runs/llama3b_grpo_sari-mb
-```
+## Earlier version
 
-Flags: `-m {llama-1b,llama-3b}`, `-t {grpo,rloo}`, `-r` comma-separated reward funcs
-(`sari_reward_func`, `meaningBert_reward_func`), `-d {cuda,cpu}`, `-s` (smoke test).
-
-### 2. Generate system outputs
-
-```bash
-python generate_outputs.py            # discovers runs/*-Final, writes System_Output/<run>.txt
-```
-
-### 3. Evaluate (metric tables)
-
-```bash
-python Eval.py                        # -> results/asset_metrics.csv, results/turkcorpus_metrics.csv
-EVAL_SKIP_NEURAL=1 python Eval.py     # fast: SARI/BLEU/FKGL only
-```
-
-`Eval.py` scores every method in `System_Output/` plus the classical baselines (Hybrid, DRESS,
-DRESS-Ls, ACCESS) bundled with EASSE, and also writes per-sentence `results/<dataset>-<method>-{bertscores,meaningbert}.csv` used by the TRisk step.
-
-### 4. Risk-sensitive (TRisk) analysis
-
-```bash
-python TRiskEvaluationAnalysis.py     # -> results/TRisk_Output/*.csv (alpha 0..5 tables + p-values)
-python TRiskPlotGenerator.py          # -> figures/TRisk_Plot_{asset,turkcorpus}.eps (2x2 grids)
-```
-
-ASSET and TurkCorpus share identical source sentences, so one prediction file per system is scored
-against each dataset's own references.
-
-### 5. Edit-operation analysis
-
-```bash
-python EditOperationAnalysis.py       # -> results/EditAnalysis_Output/*.csv (run Eval.py first)
-```
-
-Each output is compared with its source sentence at the word level (lower-cased, punctuation ignored)
-and labelled as an exact copy, a deletion-only output (shorter, and all of its words appear in the source
-in the same order), a light edit (at least 80% of its words copied from the source in order), or a
-rewrite. The script reports the share of each edit type for the twelve configurations, the classical
-baselines and the human references; the share of outputs in the 60-90% length window that receives the
-length bonus of the composite reward; the mean sentence-level SARI and MeaningBERT of each edit type; a
-paired comparison of the deletion-only outputs with a length-matched truncation of the same source; two
-source controls (Identity and Truncate-80); and the MeaningBERT ceiling. It reads the per-sentence
-MeaningBERT files written by `Eval.py` and checks its SARI, BLEU and MeaningBERT values against the
-metric tables.
+The outputs and scripts of the earlier version of this repository are available at commit `a4b12a0`.

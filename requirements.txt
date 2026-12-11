@@ -1,25 +1,15 @@
-# Core RL / LLM stack
-torch
-transformers
-trl==0.25.1           # version used for the reported runs (default KL beta: GRPO 0.0, RLOO 0.05)
-peft
-datasets
-accelerate
-bitsandbytes         # 4-bit NF4 quantization (CUDA, Turing/sm_75+ GPUs)
-
-# Metrics / evaluation
-evaluate
-bert_score           # BERTScore
-sacrebleu            # BLEU / iBLEU / FKBLEU
-textstat             # FKGL readability
-sacremoses           # tokenization (easse dependency)
-nltk                 # punkt/punkt_tab tokenizer (easse dependency)
-
-# Data / analysis / plots
-pandas
-numpy
-scipy                # paired t-test, Wilcoxon, TRisk p-values
-matplotlib           # TRisk 2x2 plots
-
-# NOTE: `easse` (SARI/FKGL + the ASSET & TurkCorpus test sets and baseline
-# system outputs) is installed separately from source -- see README.
+# Main environment (Python 3.12): training, generation, MeaningBERT, NLI, CoLA and the analysis.
+# The versions are those of the paper runs. easse is installed in editable mode, which keeps its data files.
+torch==2.9.1
+transformers==4.57.3
+trl==0.25.1
+peft==0.18.0
+bitsandbytes==0.49.0
+accelerate==1.12.0
+datasets==3.6.0
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.16.3
+matplotlib==3.10.8
+sentencepiece
+-e git+https://github.com/feralvam/easse.git@6a4352ec299ed03fda8ee45445ca43d9c7673e89#egg=easse
