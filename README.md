@@ -25,7 +25,7 @@ analyze.py             tables, tests and the TRisk figure
 run_experiments.sh     every run of the paper, in order
 outputs/               outputs on the ASSET/TurkCorpus test sources; aggregate Med-EASi scores
 scores/                per-sentence scores of every system
-data/asset_test_metric_overlap.json   test sources that occur in the training data of MeaningBERT and LENS
+data/asset_test_metric_overlap.json   test sources that occur in the public data of MeaningBERT and LENS
 ```
 
 ## Outputs and scores
@@ -66,8 +66,15 @@ python analyze.py          # outputs/ + scores/ -> tables/ (CPU, about two minut
 | `tables/welch.csv` | Welch's t-tests over the seeds |
 | `tables/paired_t.csv` | paired t-tests of the seed-42 runs with different rewards (Section 5.3) |
 | `tables/truncation.csv` | deletion-only outputs against a length-matched truncation (Section 5.4) |
-| `tables/subsets.csv` | MeaningBERT and LENS on the sources outside their training data (Section 4.4) |
+| `tables/subsets.csv` | MeaningBERT and NLI on the 27 sources outside CSMD and SimpEval, LENS on the 259 sources outside SimpEval (Section 4.4) |
 | `tables/trisk.csv`, `tables/trisk_curves.pdf` | TRisk of the 3B GRPO model (Table 6 and the TRisk figure) |
+
+`data/asset_test_metric_overlap.json` lists the test sources (`asset_test-<line number>`) that occur in the public data of the
+learned metrics. `csmd` has 319 sources and refers to the train, dev and test files of
+[CSMD](https://huggingface.co/datasets/davebulaval/CSMD) (MeaningBERT, revision 4d64b42f). `simpeval_asset` has 100 sources and
+refers to `data/simpeval_past.csv` of the [LENS repository](https://github.com/Yao-Dou/LENS) (commit 8779d9b6). `clean` has the
+27 sources that occur in neither. Two sentences match when they are equal after lower-casing and removing everything except
+letters and digits. The training split of MeaningBERT v2 is not published, so the lists give an upper bound.
 
 ## Environments
 

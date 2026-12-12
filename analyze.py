@@ -13,7 +13,7 @@ Files written to --out (configurations without output files are skipped):
   trisk.csv           TRisk of 3B GRPO against five baselines (alpha 0, 1, 2 and the alpha where it crosses +-2)
   trisk_curves.pdf    figure of Section 6 (also .eps)
   truncation.csv      deletion-only outputs against a length-matched truncation of the same source
-  subsets.csv         MeaningBERT and LENS on the test sources outside the training data of these two metrics
+  subsets.csv         MeaningBERT, NLI and LENS on the test sources outside the public data of the learned metrics
 The last four are computed for ASSET/TurkCorpus only.
 """
 import argparse
@@ -242,15 +242,15 @@ def main():
     # ---------------------------------------------------------------- subsets.csv
     with open(os.path.join("data", "asset_test_metric_overlap.json")) as f:
         overlap = {k: {int(x.split("-")[1]) - 1 for x in v} for k, v in json.load(f).items()}
-    outside_mb = sorted(set(range(n)) - overlap["csmd"])                # not in the MeaningBERT training data
-    outside_lens = sorted(set(range(n)) - overlap["simpeval_asset"])   # not in the LENS training data
+    outside_lens = sorted(set(range(n)) - overlap["simpeval_asset"])   # LENS: SimpEval_past
+    outside_mb = sorted(set(outside_lens) - overlap["csmd"])           # MeaningBERT v2: CSMD and SimpEval
     sub = []
     for label, names in conf.items():
         if all("mb_asset" in scores[x] and "lens" in scores[x] for x in names):
-            sub.append({"system": label, f"mb_asset_outside_{len(outside_mb)}":
-                        np.mean([scores[x]["mb_asset"].iloc[outside_mb].mean() for x in names]),
-                        f"lens_outside_{len(outside_lens)}":
-                        np.mean([scores[x]["lens"].iloc[outside_lens].mean() for x in names])})
+            row = {"system": label}
+            for c, idx in (("mb_asset", outside_mb), ("nli", outside_mb), ("lens", outside_lens)):
+                row[f"{c}_outside_{len(idx)}"] = np.mean([scores[x][c].iloc[idx].mean() for x in names])
+            sub.append(row)
     pd.DataFrame(sub).to_csv(os.path.join(args.out, "subsets.csv"), index=False)
 
 
