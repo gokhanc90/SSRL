@@ -5,7 +5,8 @@ Reinforcement Learning with Supervised Fine-Tuning and Prompting for Sentence Si
 
 Llama-3.2-1B/3B-Instruct models are trained with GRPO and RLOO on the ASSET validation set (LoRA on 4-bit NF4 models,
 `trl` 0.25.1). The reward combines SARI with a composite MeaningBERT v2 term. The trained models are compared with
-supervised fine-tuning (SFT), prompted LLMs and classic systems on ASSET and TurkCorpus, and on the Med-EASi test split.
+supervised fine-tuning (SFT), prompted LLMs and classic systems on ASSET and TurkCorpus. The Med-EASi test split is an
+out-of-domain test without the classic systems.
 
 ## Contents
 
@@ -64,7 +65,7 @@ python analyze.py          # outputs/ + scores/ -> tables/ (CPU, about two minut
 | `tables/runs.csv` | every metric per output file |
 | `tables/bootstrap_sari.csv` | paired bootstrap of the SARI differences (10,000 resamples) |
 | `tables/welch.csv` | Welch's t-tests over the seeds |
-| `tables/paired_t.csv` | paired t-tests of the seed-42 runs with different rewards (Section 5.3) |
+| `tables/paired_t.csv` | paired t-tests of the seed-42 runs with different rewards (Section 5.3) and of the trained models against their start models (Section 5.5 for Med-EASi) |
 | `tables/truncation.csv` | deletion-only outputs against a length-matched truncation (Section 5.4) |
 | `tables/subsets.csv` | MeaningBERT and NLI on the 27 sources outside CSMD and SimpEval, LENS on the 259 sources outside SimpEval (Section 4.4) |
 | `tables/trisk.csv`, `tables/trisk_curves.pdf` | TRisk of the 3B GRPO model (Table 6 and the TRisk figure) |

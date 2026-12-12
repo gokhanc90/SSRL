@@ -9,7 +9,8 @@ Files written to --out (configurations without output files are skipped):
   scores.csv          every metric per configuration, mean and standard deviation over the seeds (Tables 1-5)
   bootstrap_sari.csv  paired bootstrap of corpus-SARI differences (10,000 resamples)
   welch.csv           Welch t-tests over the seeds (GRPO against RLOO and SFT)
-  paired_t.csv        paired t-tests over the sentences between the seed-42 GRPO runs with different rewards
+  paired_t.csv        paired t-tests over the sentences: the seed-42 GRPO runs with different rewards, and the trained
+                      models (scores averaged over the seeds) against their start models
   trisk.csv           TRisk of 3B GRPO against five baselines (alpha 0, 1, 2 and the alpha where it crosses +-2)
   trisk_curves.pdf    figure of Section 6 (also .eps)
   truncation.csv      deletion-only outputs against a length-matched truncation of the same source
@@ -57,7 +58,7 @@ def configurations():
 
 def comparisons():
     pairs = [(f"{s} GRPO", f"{s} {o}") for s in ("1B", "3B") for o in ("RLOO b0.05", "RLOO b0", "SFT")]
-    pairs += [(f"{s} RLOO b0", f"{s} SFT") for s in ("1B", "3B")]
+    pairs += [(f"{s} RLOO b0", f"{s} {o}") for s in ("1B", "3B") for o in ("RLOO b0.05", "SFT")]
     pairs += [(f"{s} {x}", f"Llama-{s} start") for s in ("1B", "3B") for x in ("SFT", "GRPO", "RLOO b0", "RLOO b0.05")]
     pairs += [(x, p) for x in ("3B GRPO", "3B RLOO b0") for p in BEST_PROMPTED]
     pairs += [("3B GRPO", c) for c in CLASSIC] + [("1B GRPO", "ACCESS")]
@@ -182,19 +183,18 @@ def main():
                                       **welch([rows[x][c] for x in conf[a]], [rows[x][c] for x in conf[b]])})
     pd.DataFrame(tests).to_csv(os.path.join(args.out, "welch.csv"), index=False)
 
-    # ---------------------------------------------------------------- paired_t.csv (single runs, seed 42)
+    # ---------------------------------------------------------------- paired_t.csv
+    pairs = [(f"{s} GRPO SARI+MB s42", f"{s} GRPO {r} s42") for s in ("1B", "3B") for r in ("SARI", "MB")]
+    pairs += [(f"{s} {x}", f"Llama-{s} start") for s in ("1B", "3B") for x in ("GRPO", "RLOO b0", "RLOO b0.05", "SFT")]
     paired = []
-    for size in ("1B", "3B"):
-        a = f"{size} GRPO SARI+MB s42"
-        for b in (f"{size} GRPO SARI s42", f"{size} GRPO MB s42"):
-            if a in conf and b in conf:
-                xa, xb = scores[conf[a][0]], scores[conf[b][0]]
-                for c in [c for c in ("mb", "mb_asset", "nli", "lens", "cola") if c in xa and c in xb]:
-                    d = (xa[c] - xb[c]).to_numpy(float)
-                    d = d[~np.isnan(d)]
-                    r = stats.ttest_1samp(d, 0)
-                    paired.append({"system": a, "baseline": b, "metric": c, "diff": d.mean(), "t": r.statistic,
-                                   "p": r.pvalue})
+    for a, b in pairs:
+        if a in conf and b in conf:
+            xa, xb = (sum(scores[x] for x in conf[k]) / len(conf[k]) for k in (a, b))
+            for c in [c for c in ("mb", "mb_asset", "nli", "lens", "cola") if c in xa and c in xb]:
+                d = (xa[c] - xb[c]).to_numpy(float)
+                d = d[~np.isnan(d)]
+                r = stats.ttest_1samp(d, 0)
+                paired.append({"system": a, "baseline": b, "metric": c, "diff": d.mean(), "t": r.statistic, "p": r.pvalue})
     pd.DataFrame(paired).to_csv(os.path.join(args.out, "paired_t.csv"), index=False)
     if not asset:
         return
