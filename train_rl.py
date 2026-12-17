@@ -37,6 +37,9 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(args.model, quantization_config=bnb, device_map="auto",
                                                  attn_implementation="sdpa", torch_dtype=torch.float32)
     model = prepare_model_for_kbit_training(model)
+    # Kept from the paper's script, without effect on sampling: the trainers build their own generation config from
+    # the trl defaults (temperature 1.0, top-p 1.0). transformers 4.57 replaces these defaults with the model's values
+    # only for checkpoints saved with transformers 4.50 or later, and the Llama 3.2 files are older.
     gc = model.generation_config
     gc.do_sample, gc.temperature, gc.top_p, gc.repetition_penalty = True, 0.9, 0.95, 1.0
     gc.max_new_tokens, gc.pad_token_id = 64, tok.pad_token_id

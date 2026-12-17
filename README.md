@@ -109,8 +109,8 @@ python generate.py --model meta-llama/Llama-3.2-3B-Instruct --adapter runs/llama
 ```
 
 - RL: LoRA (r 16, alpha 32, dropout 0.05) on the 4-bit NF4 model, learning rate 1e-5, 3 epochs, batch size 4, 4
-  completions per prompt of up to 64 tokens, sampled with temperature 0.9 and top-p 0.95. Without `--beta`, `trl` uses
-  β = 0 for GRPO and β = 0.05 for RLOO.
+  completions per prompt of up to 64 tokens, sampled with the `trl` defaults (temperature 1.0, top-p 1.0). Without
+  `--beta`, `trl` uses β = 0 for GRPO and β = 0.05 for RLOO.
 - SFT: the same LoRA setup, prompt and training sources, one example per source-reference pair, learning rate 3e-4
   (chosen on 200 held-out sources), 3 epochs, batch size 16.
 - Generation: greedy decoding with up to 64 new tokens (256 on Med-EASi). The Llama chat template writes the current
